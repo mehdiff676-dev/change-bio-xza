@@ -12,7 +12,16 @@ app = Flask(__name__)
 
 # Protocol buffer setup
 _sym_db = _symbol_database.Default()
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\ndata.proto\"\xbb\x01\n\x04\x44\x61ta\x12\x0f\n\x07\x66ield_2\x18\x02 \x01(\x05\x12\x1e\n\x07\x66ield_5\x18\x05 \x01(\x0b\x32\r.EmptyMessage\x12\x1e\n\x07\x66ield_6\x18\x06 \x01(\x0b\x32\r.EmptyMessage\x12\x0f\n\x07\x66ield_8\x18\x08 \x01(\t\x12\x0f\n\x07\x66ield_9\x18\t \x01(\x05\x12\x1f\n\x08\x66ield_11\x18\x0b \x01(\x0b\x32\r.EmptyMessage\x12\x1f\n\x08\x66ield_12\x18\x0c \x01(\x0b\x32\r.EmptyMessage\"\x0e\n\x0c\x45mptyMessageb\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(
+    b'\n\ndata.proto\"\xbb\x01\n\x04\x44\x61ta\x12\x0f\n\x07\x66ield_2\x18\x02 \x01(\x05'
+    b'\x12\x1e\n\x07\x66ield_5\x18\x05 \x01(\x0b\x32\r.EmptyMessage'
+    b'\x12\x1e\n\x07\x66ield_6\x18\x06 \x01(\x0b\x32\r.EmptyMessage'
+    b'\x12\x0f\n\x07\x66ield_8\x18\x08 \x01(\t'
+    b'\x12\x0f\n\x07\x66ield_9\x18\t \x01(\x05'
+    b'\x12\x1f\n\x08\x66ield_11\x18\x0b \x01(\x0b\x32\r.EmptyMessage'
+    b'\x12\x1f\n\x08\x66ield_12\x18\x0c \x01(\x0b\x32\r.EmptyMessage\"\x0e\n\x0c'
+    b'\x45mptyMessageb\x06proto3'
+)
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
@@ -28,43 +37,27 @@ if _descriptor._USE_C_DESCRIPTORS == False:
 Data = _sym_db.GetSymbol('Data')
 EmptyMessage = _sym_db.GetSymbol('EmptyMessage')
 
-@app.route('/get', methods=['GET'])
+@app.route('/chnage', methods=['GET'])
 def handle_get_request():
     try:
         # Get parameters from query
-        access = request.args.get('access')
+        jwt_token = request.args.get('jwt_token')
         text = request.args.get('text')
 
-        if not access:
-            return jsonify({"error": "يجب إرسال access"}), 400
+        if not jwt_token:
+            return jsonify({"error": "يجب إرسال jwt_token"}), 400
 
-        # Step 1: Convert access to JWT using the new API
-        jwt_api_url = f"https://projects-fox-x-get.vercel.app/api/{access}"
-        jwt_response = requests.get(jwt_api_url)
-        
-        if jwt_response.status_code != 200:
-            return jsonify({"error": "فشل في تحويل access إلى JWT"}), 400
-
-        # Parse the JSON response to extract the token
-        jwt_data = jwt_response.json()
-        if 'token' not in jwt_data:
-            return jsonify({"error": "رد API غير متوقع - لا يوجد token"}), 400
-            
-        jwt_token = jwt_data['token']
-
-        # If only JWT is needed (no text provided)
+        # إذا فقط محتاج JWT
         if not text:
             return jsonify({
-                "message": "تم الحصول على التوكن بنجاح",
+                "message": "تم الحصول على jwt_token بنجاح",
                 "token": jwt_token
             })
 
         # Step 2: If text is provided, update bio
-        # Encryption setup
         key = bytes([89, 103, 38, 116, 99, 37, 68, 69, 117, 104, 54, 37, 90, 99, 94, 56])
         iv = bytes([54, 111, 121, 90, 68, 114, 50, 50, 69, 51, 121, 99, 104, 106, 77, 37])
 
-        # Create and populate the Data message
         data = Data()
         data.field_2 = 17
         data.field_5.CopyFrom(EmptyMessage())
@@ -74,16 +67,15 @@ def handle_get_request():
         data.field_11.CopyFrom(EmptyMessage())
         data.field_12.CopyFrom(EmptyMessage())
 
-        # Serialize and encrypt the data
         data_bytes = data.SerializeToString()
         padded_data = pad(data_bytes, AES.block_size)
         cipher = AES.new(key, AES.MODE_CBC, iv)
         encrypted_data = cipher.encrypt(padded_data)
-        formatted_encrypted_data = ' '.join([f"{byte:02X}" for byte in encrypted_data])
 
-        # Send the encrypted data to the game API
-        game_api_url = "https://clientbp.ggblueshark.com/UpdateSocialBasicInfo"
+        formatted_encrypted_data = ' '.join([f"{byte:02X}" for byte in encrypted_data])
         data_bytes = bytes.fromhex(formatted_encrypted_data.replace(" ", ""))
+
+        game_api_url = "https://clientbp.ggblueshark.com/UpdateSocialBasicInfo"
         headers = {
             "Expect": "100-continue",
             "Authorization": f"Bearer {jwt_token}",
@@ -96,9 +88,9 @@ def handle_get_request():
             "Connection": "Keep-Alive",
             "Accept-Encoding": "gzip"
         }
-        
+
         game_response = requests.post(game_api_url, headers=headers, data=data_bytes)
-        
+
         if game_response.status_code == 200:
             return jsonify({"message": "تم تغيير البايو بنجاح"})
         else:
